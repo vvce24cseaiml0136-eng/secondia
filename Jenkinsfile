@@ -8,7 +8,7 @@ pipeline {
     }
 
     environment {
-        DOCKERHUB_REPO = 'shravya006/ia-2'
+        DOCKERHUB_REPO = 'sushmitha416/secondia'
     }
 
     stages {
@@ -28,8 +28,8 @@ pipeline {
 
         stage('SonarQube Analysis') {
             steps {
-                withSonarQubeEnv('SonarQube') {
-                    bat 'mvn org.sonarsource.scanner.maven:sonar-maven-plugin:5.2.0.4988:sonar -Dsonar.projectKey=IA-2 -Dsonar.projectName=IA-2'
+                withSonarQubeEnv('SonarQube-Local') {
+                    bat 'mvn org.sonarsource.scanner.maven:sonar-maven-plugin:5.2.0.4988:sonar -Dsonar.projectKey=IA-2 -Dsonar.projectName=secondia'
                 }
             }
         }
@@ -44,7 +44,7 @@ pipeline {
             steps {
                 withCredentials([
                     usernamePassword(
-                        credentialsId: 'dockerhub:credentials',
+                        credentialsId: 'dockerhub-new',
                         usernameVariable: 'DOCKERHUB_USER',
                         passwordVariable: 'DOCKERHUB_TOKEN'
                     )
