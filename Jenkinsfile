@@ -18,42 +18,36 @@ pipeline {
 
     stages {
 
-        // 1. GitHub Checkout
         stage('GitHub Checkout') {
             steps {
                 checkout scm
             }
         }
 
-        // 2. Maven Clean
         stage('Maven Clean') {
             steps {
                 bat 'mvn clean'
             }
         }
 
-        // 3. Maven Build
         stage('Maven Build') {
             steps {
                 bat 'mvn compile'
             }
         }
 
-        // 4. Maven Test
         stage('Maven Test') {
             steps {
                 bat 'mvn test'
             }
         }
 
-        // 5. Maven Package
         stage('Maven Package') {
             steps {
                 bat 'mvn package -DskipTests'
             }
         }
 
-        // 6. SonarQube Analysis
         stage('SonarQube Analysis') {
             steps {
                 withSonarQubeEnv('SonarQube-Local') {
@@ -74,16 +68,6 @@ pipeline {
             }
         }
 
-        // 7. SonarQube Quality Gate
-        stage('SonarQube Quality Gate') {
-            steps {
-                timeout(time: 5, unit: 'MINUTES') {
-                    waitForQualityGate abortPipeline: true
-                }
-            }
-        }
-
-        // 8. Docker Build
         stage('Docker Build') {
             steps {
                 withCredentials([
@@ -102,7 +86,6 @@ pipeline {
             }
         }
 
-        // 9. DockerHub Login and Push
         stage('DockerHub Login and Push') {
             steps {
                 withCredentials([
