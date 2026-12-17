@@ -1,22 +1,25 @@
 
 pipeline {
-
     agent any
 
     tools {
-        jdk 'JDK21'
-        maven 'Maven3'
+        jdk 'JDK25'
+        maven 'maven3'
     }
 
     environment {
-        DOCKERHUB_IMAGE = 'your-dockerhub-username/secondia'
+        SONAR_PROJECT_KEY = 'secondia'
+        DOCKER_IMAGE_NAME = 'secondia'
+    }
+
+    options {
+        timestamps()
     }
 
     stages {
 
         stage('GitHub Checkout') {
             steps {
-                echo 'Checking out secondia project from GitHub'
                 checkout scm
             }
         }
@@ -41,14 +44,21 @@ pipeline {
 
         stage('Maven Package') {
             steps {
-                bat 'mvn package'
+                bat 'mvn package -DskipTests'
             }
         }
 
         stage('SonarQube Analysis') {
             steps {
                 withSonarQubeEnv('SonarQube') {
-                    bat 'mvn sonar:sonar'
+                    withCredentials([
+                        string(
+                            credentialsId: 'sonar-token',
+                            variable: 'SONAR_TOKEN'
+                        )
+                    ]) {
+                        bat 'mvn sonar:sonar -Dsonar.projectKey=secondia -Dsonar.projectName=secondia -Dsonar.token=%SONAR_TOKEN%'
+                    }
                 }
             }
         }
@@ -63,32 +73,36 @@ pipeline {
 
         stage('Docker Build') {
             steps {
-                bat '''
-                docker build -t %DOCKERHUB_IMAGE%:%BUILD_NUMBER% .
-                docker tag %DOCKERHUB_IMAGE%:%BUILD_NUMBER% %DOCKERHUB_IMAGE%:latest
-                '''
+                script {
+                    withCredentials([
+                        usernamePassword(
+                            credentialsId: 'dockerhub-credentials',
+                            usernameVariable: 'DOCKERHUB_USERNAME',
+                            passwordVariable: 'DOCKERHUB_TOKEN'
+                        )
+                    ]) {
+                        bat 'docker build -t %DOCKERHUB_USERNAME%/secondia:%BUILD_NUMBER% -t %DOCKERHUB_USERNAME%/secondia:latest .'
+                    }
+                }
             }
         }
 
-        stage('Docker Hub Login and Push') {
+        stage('DockerHub Login and Push') {
             steps {
                 withCredentials([
                     usernamePassword(
                         credentialsId: 'dockerhub-credentials',
-                        usernameVariable: 'DOCKER_USER',
-                        passwordVariable: 'DOCKER_TOKEN'
+                        usernameVariable: 'DOCKERHUB_USERNAME',
+                        passwordVariable: 'DOCKERHUB_TOKEN'
                     )
                 ]) {
+                    bat 'echo %DOCKERHUB_TOKEN% | docker login -u %DOCKERHUB_USERNAME% --password-stdin'
 
-                    bat '''
-                    powershell -NoProfile -NonInteractive -Command "$env:DOCKER_TOKEN | docker login -u $env:DOCKER_USER --password-stdin"
+                    bat 'docker push %DOCKERHUB_USERNAME%/secondia:%BUILD_NUMBER%'
 
-                    docker push %DOCKERHUB_IMAGE%:%BUILD_NUMBER%
+                    bat 'docker push %DOCKERHUB_USERNAME%/secondia:latest'
 
-                    docker push %DOCKERHUB_IMAGE%:latest
-
-                    docker logout
-                    '''
+                    bat 'docker logout'
                 }
             }
         }
@@ -96,15 +110,15 @@ pipeline {
 
     post {
         success {
-            echo 'SUCCESS: Maven Build, SonarQube Analysis and Docker Hub Push Completed!'
+            echo 'SUCCESS: Build, SonarQube Analysis and DockerHub Push completed!'
         }
 
         failure {
-            echo 'FAILED: Check Jenkins Console Output for errors.'
+            echo 'FAILURE: Please check the Jenkins Console Output.'
         }
 
         always {
-            echo 'secondia CI/CD Pipeline Execution Completed.'
+            echo 'Pipeline execution completed.'
         }
     }
 }
