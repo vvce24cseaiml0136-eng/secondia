@@ -95,7 +95,15 @@ pipeline {
                         passwordVariable: 'DOCKERHUB_TOKEN'
                     )
                 ]) {
-                    bat 'echo %DOCKERHUB_TOKEN% | docker login -u %DOCKERHUB_USERNAME% --password-stdin'
+
+                    powershell '''
+                        $env:DOCKERHUB_TOKEN |
+                        docker login --username $env:DOCKERHUB_USERNAME --password-stdin
+
+                        if ($LASTEXITCODE -ne 0) {
+                            exit 1
+                        }
+                    '''
 
                     bat 'docker push %DOCKERHUB_USERNAME%/secondia:%BUILD_NUMBER%'
 
