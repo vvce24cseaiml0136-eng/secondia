@@ -18,36 +18,42 @@ pipeline {
 
     stages {
 
+        // 1. GitHub Checkout
         stage('GitHub Checkout') {
             steps {
                 checkout scm
             }
         }
 
+        // 2. Maven Clean
         stage('Maven Clean') {
             steps {
                 bat 'mvn clean'
             }
         }
 
+        // 3. Maven Build
         stage('Maven Build') {
             steps {
                 bat 'mvn compile'
             }
         }
 
+        // 4. Maven Test
         stage('Maven Test') {
             steps {
                 bat 'mvn test'
             }
         }
 
+        // 5. Maven Package
         stage('Maven Package') {
             steps {
                 bat 'mvn package -DskipTests'
             }
         }
 
+        // 6. SonarQube Analysis
         stage('SonarQube Analysis') {
             steps {
                 withSonarQubeEnv('SonarQube-Local') {
@@ -68,6 +74,7 @@ pipeline {
             }
         }
 
+        // 7. Docker Build
         stage('Docker Build') {
             steps {
                 withCredentials([
@@ -86,19 +93,25 @@ pipeline {
             }
         }
 
+        // 8. DockerHub Login and Push
         stage('DockerHub Login and Push') {
             steps {
                 withCredentials([
                     usernamePassword(
-                        credentialsId: 'dockerhub-credentials',
+                        credentialsId: 'dockerhub-new',
                         usernameVariable: 'DOCKERHUB_USERNAME',
                         passwordVariable: 'DOCKERHUB_TOKEN'
                     )
                 ]) {
 
                     powershell '''
-                        $env:DOCKERHUB_TOKEN |
-                        docker login --username $env:DOCKERHUB_USERNAME --password-stdin
+                        $username = $env:DOCKERHUB_USERNAME.Trim()
+                        $token = $env:DOCKERHUB_TOKEN.Trim()
+
+                        Write-Host "DockerHub username: $username"
+                        Write-Host "Token received by Jenkins: $($token.Length) characters"
+
+                        $token | docker login -u $username --password-stdin
 
                         if ($LASTEXITCODE -ne 0) {
                             exit 1
@@ -115,6 +128,7 @@ pipeline {
         }
     }
 
+    // Post Build Actions
     post {
         success {
             echo 'SUCCESS: Maven Build, Testing, SonarQube Analysis and DockerHub Push completed!'
