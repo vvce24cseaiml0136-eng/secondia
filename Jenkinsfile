@@ -18,36 +18,42 @@ pipeline {
 
     stages {
 
+        // 1. GitHub Checkout
         stage('GitHub Checkout') {
             steps {
                 checkout scm
             }
         }
 
+        // 2. Maven Clean
         stage('Maven Clean') {
             steps {
                 bat 'mvn clean'
             }
         }
 
+        // 3. Maven Build
         stage('Maven Build') {
             steps {
                 bat 'mvn compile'
             }
         }
 
+        // 4. Maven Test
         stage('Maven Test') {
             steps {
                 bat 'mvn test'
             }
         }
 
+        // 5. Maven Package
         stage('Maven Package') {
             steps {
                 bat 'mvn package -DskipTests'
             }
         }
 
+        // 6. SonarQube Analysis
         stage('SonarQube Analysis') {
             steps {
                 withSonarQubeEnv('SonarQube-Local') {
@@ -57,12 +63,18 @@ pipeline {
                             variable: 'SONAR_TOKEN'
                         )
                     ]) {
-                        bat 'mvn sonar:sonar -Dsonar.projectKey=secondia -Dsonar.projectName=secondia -Dsonar.token=%SONAR_TOKEN%'
+                        bat '''
+                            mvn org.sonarsource.scanner.maven:sonar-maven-plugin:sonar ^
+                            -Dsonar.projectKey=secondia ^
+                            -Dsonar.projectName=secondia ^
+                            -Dsonar.token=%SONAR_TOKEN%
+                        '''
                     }
                 }
             }
         }
 
+        // 7. SonarQube Quality Gate
         stage('SonarQube Quality Gate') {
             steps {
                 timeout(time: 5, unit: 'MINUTES') {
@@ -71,22 +83,26 @@ pipeline {
             }
         }
 
+        // 8. Docker Build
         stage('Docker Build') {
             steps {
-                script {
-                    withCredentials([
-                        usernamePassword(
-                            credentialsId: 'dockerhub-credentials',
-                            usernameVariable: 'DOCKERHUB_USERNAME',
-                            passwordVariable: 'DOCKERHUB_TOKEN'
-                        )
-                    ]) {
-                        bat 'docker build -t %DOCKERHUB_USERNAME%/secondia:%BUILD_NUMBER% -t %DOCKERHUB_USERNAME%/secondia:latest .'
-                    }
+                withCredentials([
+                    usernamePassword(
+                        credentialsId: 'dockerhub-credentials',
+                        usernameVariable: 'DOCKERHUB_USERNAME',
+                        passwordVariable: 'DOCKERHUB_TOKEN'
+                    )
+                ]) {
+                    bat '''
+                        docker build ^
+                        -t %DOCKERHUB_USERNAME%/secondia:%BUILD_NUMBER% ^
+                        -t %DOCKERHUB_USERNAME%/secondia:latest .
+                    '''
                 }
             }
         }
 
+        // 9. DockerHub Login and Push
         stage('DockerHub Login and Push') {
             steps {
                 withCredentials([
@@ -110,11 +126,11 @@ pipeline {
 
     post {
         success {
-            echo 'SUCCESS: Build, SonarQube Analysis and DockerHub Push completed!'
+            echo 'SUCCESS: Maven Build, Testing, SonarQube Analysis and DockerHub Push completed!'
         }
 
         failure {
-            echo 'FAILURE: Please check the Jenkins Console Output.'
+            echo 'FAILURE: Check the Jenkins Console Output for details.'
         }
 
         always {
