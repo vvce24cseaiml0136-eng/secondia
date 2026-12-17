@@ -3,143 +3,57 @@ pipeline {
     agent any
 
     tools {
-        jdk 'JDK25'
+        jdk 'jdk17'
         maven 'maven3'
     }
 
     environment {
-        SONAR_PROJECT_KEY = 'secondia'
-        DOCKER_IMAGE_NAME = 'secondia'
-    }
-
-    options {
-        timestamps()
+        DOCKERHUB_REPO = 'shravya006/ia-2'
     }
 
     stages {
 
-        // 1. GitHub Checkout
-        stage('GitHub Checkout') {
+        stage('Checkout') {
             steps {
-                checkout scm
+                git branch: 'main',
+                    url: ''
             }
         }
 
-        // 2. Maven Clean
-        stage('Maven Clean') {
+        stage('Build and Test') {
             steps {
-                bat 'mvn clean'
+                bat 'mvn clean package'
             }
         }
 
-        // 3. Maven Build
-        stage('Maven Build') {
-            steps {
-                bat 'mvn compile'
-            }
-        }
-
-        // 4. Maven Test
-        stage('Maven Test') {
-            steps {
-                bat 'mvn test'
-            }
-        }
-
-        // 5. Maven Package
-        stage('Maven Package') {
-            steps {
-                bat 'mvn package -DskipTests'
-            }
-        }
-
-        // 6. SonarQube Analysis
         stage('SonarQube Analysis') {
             steps {
-                withSonarQubeEnv('SonarQube-Local') {
-                    withCredentials([
-                        string(
-                            credentialsId: 'sonar-token',
-                            variable: 'SONAR_TOKEN'
-                        )
-                    ]) {
-                        bat '''
-                            mvn org.sonarsource.scanner.maven:sonar-maven-plugin:sonar ^
-                            -Dsonar.projectKey=secondia ^
-                            -Dsonar.projectName=secondia ^
-                            -Dsonar.token=%SONAR_TOKEN%
-                        '''
-                    }
+                withSonarQubeEnv('SonarQube') {
+                    bat 'mvn org.sonarsource.scanner.maven:sonar-maven-plugin:5.2.0.4988:sonar -Dsonar.projectKey=IA-2 -Dsonar.projectName=IA-2'
                 }
             }
         }
 
-        // 7. Docker Build
-        stage('Docker Build') {
+        stage('Build Docker Image') {
             steps {
-                withCredentials([
-                    usernamePassword(
-                        credentialsId: 'dockerhub-new',
-                        usernameVariable: 'DOCKERHUB_USERNAME',
-                        passwordVariable: 'DOCKERHUB_TOKEN'
-                    )
-                ]) {
-                    bat '''
-                        docker build ^
-                        -t %DOCKERHUB_USERNAME%/secondia:%BUILD_NUMBER% ^
-                        -t %DOCKERHUB_USERNAME%/secondia:latest .
-                    '''
-                }
+                bat "docker build -t ${env.DOCKERHUB_REPO}:latest ."
             }
         }
 
-        // 8. DockerHub Login and Push
-        stage('DockerHub Login and Push') {
+        stage('Push to Docker Hub') {
             steps {
                 withCredentials([
                     usernamePassword(
-                        credentialsId: 'dockerhub-new',
-                        usernameVariable: 'DOCKERHUB_USERNAME',
+                        credentialsId: 'dockerhub:credentials',
+                        usernameVariable: 'DOCKERHUB_USER',
                         passwordVariable: 'DOCKERHUB_TOKEN'
                     )
                 ]) {
-
-                    powershell '''
-                        $username = $env:DOCKERHUB_USERNAME.Trim()
-                        $token = $env:DOCKERHUB_TOKEN.Trim()
-
-                        Write-Host "DockerHub username: $username"
-                        Write-Host "Token received by Jenkins: $($token.Length) characters"
-
-                        $token | docker login -u $username --password-stdin
-
-                        if ($LASTEXITCODE -ne 0) {
-                            exit 1
-                        }
-                    '''
-
-                    bat 'docker push %DOCKERHUB_USERNAME%/secondia:%BUILD_NUMBER%'
-
-                    bat 'docker push %DOCKERHUB_USERNAME%/secondia:latest'
-
+                    bat 'echo %DOCKERHUB_TOKEN%| docker login -u %DOCKERHUB_USER% --password-stdin'
+                    bat "docker push ${env.DOCKERHUB_REPO}:latest"
                     bat 'docker logout'
                 }
             }
-        }
-    }
-
-    // Post Build Actions
-    post {
-        success {
-            echo 'SUCCESS: Maven Build, Testing, SonarQube Analysis and DockerHub Push completed!'
-        }
-
-        failure {
-            echo 'FAILURE: Check the Jenkins Console Output for details.'
-        }
-
-        always {
-            echo 'Pipeline execution completed.'
         }
     }
 }
